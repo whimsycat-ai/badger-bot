@@ -37,7 +37,8 @@ TASKS_FILE = Path.home() / "clawd" / "memory" / "badger-tasks.json"
 STATE_FILE = Path.home() / "clawd" / "tools" / "badger" / "badger-state.json"
 TOKEN_FILE = Path.home() / ".secrets" / "badger-bot-token.txt"
 POLL_INTERVAL_SECONDS = 60
-ESCALATION_INTERVALS = [0, 15, 30, 45]  # Minutes after initial trigger
+ESCALATION_INTERVALS = [0, 15, 30, 45, 60, 75, 90, 105, 120]  # Minutes after initial trigger
+MENTION_USER_ID = 153130696670576641  # User to @ mention at high escalation
 
 # Snooze options in minutes
 SNOOZE_OPTIONS = {
@@ -271,6 +272,14 @@ class BadgerBot(discord.Client):
                     if now >= deadline + timedelta(minutes=next_interval):
                         should_fire = True
                         task_state["escalation_level"] = escalation + 1
+                else:
+                    # Max escalation reached - keep firing every 15 min
+                    # THE BADGERS NEVER STOP
+                    if last_ping:
+                        minutes_since_ping = (now - last_ping).total_seconds() / 60
+                        if minutes_since_ping >= 15:
+                            should_fire = True
+                            task_state["escalation_level"] = escalation + 1  # Keep incrementing for chaos
             
             if should_fire:
                 await self.fire_badger(task, task_state, is_missed)
@@ -333,8 +342,9 @@ class BadgerBot(discord.Client):
         description = task.get("description", "Unknown task")
         why = task.get("why", "")
         escalation = task_state.get("escalation_level", 0)
+        mention = ""
         
-        # Build escalating message
+        # Build escalating message - increasingly unhinged
         if is_missed:
             title = "🦡 MISSED BADGER!"
             color = discord.Color.red()
@@ -351,10 +361,47 @@ class BadgerBot(discord.Client):
             title = "🦡 Okay Seriously"
             color = discord.Color.red()
             intro = "This has been waiting a while now:"
-        else:
+        elif escalation == 3:
             title = "🦡🦡🦡 BADGER ATTACK"
             color = discord.Color.dark_red()
             intro = "**I WILL NOT BE IGNORED!**"
+            mention = f"<@{MENTION_USER_ID}>"
+        elif escalation == 4:
+            title = "🦡🦡🦡🦡 THE BADGERS ARE MULTIPLYING"
+            color = discord.Color.dark_red()
+            intro = "**They're everywhere. You cannot escape.**"
+            mention = f"<@{MENTION_USER_ID}>"
+        elif escalation == 5:
+            title = "🦡🦡🦡🦡🦡 BADGER SWARM IMMINENT"
+            color = discord.Color.dark_red()
+            intro = "**The council of badgers has convened. They are displeased.**"
+            mention = f"<@{MENTION_USER_ID}>"
+        elif escalation == 6:
+            title = "🦡🦡🦡🦡🦡🦡 THIS IS YOUR FINAL WARNING"
+            color = discord.Color.dark_red()
+            intro = "**The badgers have lost patience. They're chewing through the walls.**"
+            mention = f"<@{MENTION_USER_ID}>"
+        elif escalation == 7:
+            title = "🦡🦡🦡🦡🦡🦡🦡 MAXIMUM BADGER ACHIEVED"
+            color = discord.Color.dark_red()
+            intro = "**You have unlocked: LEGENDARY PROCRASTINATION.**\nThe badgers bow to your persistence. But they will not stop."
+            mention = f"<@{MENTION_USER_ID}>"
+        else:
+            # Beyond level 7 - infinite badger chaos
+            badger_count = min(escalation + 1, 20)  # Cap emoji at 20
+            title = "🦡" * badger_count + " UNSTOPPABLE"
+            color = discord.Color.dark_red()
+            intros = [
+                "**The badgers have transcended. They are eternal.**",
+                "**At this point, the badgers are just impressed.**",
+                "**Legend says this task will outlive us all.**",
+                "**The badgers have started a union. They demand action.**",
+                "**This badger has a mortgage now. It's been here so long.**",
+                "**The badgers have written songs about your defiance.**",
+                "**Archaeologists will find this badger in 1000 years.**",
+            ]
+            intro = intros[(escalation - 8) % len(intros)]
+            mention = f"<@{MENTION_USER_ID}>"
         
         embed = discord.Embed(
             title=title,
@@ -379,7 +426,7 @@ class BadgerBot(discord.Client):
         view = create_badger_view()
         
         try:
-            message = await self.badger_channel.send(embed=embed, view=view)
+            message = await self.badger_channel.send(content=mention if mention else None, embed=embed, view=view)
             task_state["message_id"] = message.id
             logger.info(f"Fired badger for {task_id} (escalation {escalation})")
             
