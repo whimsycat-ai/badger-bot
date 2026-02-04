@@ -1,0 +1,10 @@
+# Virtual environment
+venv/
+__pycache__/
+*.pyc
+
+# State files (local to each instance)
+badger-state.json
+
+# Secrets (never commit!)
+*.token
